@@ -1,0 +1,134 @@
+{
+  "id": "workflow_customer_onboarding",
+  "name": "Customer Onboarding Flow",
+  "description": "Automated onboarding sequence for new customers after deal is won",
+  "version": "1.0.0",
+  "isActive": true,
+  "trigger": {
+    "type": "event",
+    "event": "deal.won"
+  },
+  "steps": [
+    {
+      "id": "step_1",
+      "name": "Update Contact Status",
+      "type": "action",
+      "action": "crm.update_contact",
+      "config": {
+        "status": "customer",
+        "tags": ["new_customer", "onboarding"]
+      }
+    },
+    {
+      "id": "step_2",
+      "name": "Send Welcome Email",
+      "type": "action",
+      "action": "email.send",
+      "config": {
+        "template": "welcome_customer",
+        "personalizeWithAI": true
+      }
+    },
+    {
+      "id": "step_3",
+      "name": "Create Onboarding Project",
+      "type": "action",
+      "action": "project.create",
+      "config": {
+        "template": "customer_onboarding",
+        "assignTo": "{{deal.assignedTo}}",
+        "tasks": [
+          { "title": "Schedule kickoff call", "dueIn": "2d" },
+          { "title": "Set up customer account", "dueIn": "1d" },
+          { "title": "Share documentation", "dueIn": "3d" },
+          { "title": "First check-in call", "dueIn": "7d" },
+          { "title": "30-day review", "dueIn": "30d" }
+        ]
+      }
+    },
+    {
+      "id": "step_4",
+      "name": "Wait 1 Day",
+      "type": "wait",
+      "config": { "duration": "1d" }
+    },
+    {
+      "id": "step_5",
+      "name": "Send Getting Started Guide",
+      "type": "action",
+      "action": "email.send",
+      "config": {
+        "template": "getting_started_guide",
+        "attachments": ["onboarding_checklist.pdf"]
+      }
+    },
+    {
+      "id": "step_6",
+      "name": "Schedule Kickoff Call",
+      "type": "action",
+      "action": "calendar.create_event",
+      "config": {
+        "title": "Kickoff Call — {{contact.company}}",
+        "duration": "30min",
+        "sendCalendarLink": true
+      }
+    },
+    {
+      "id": "step_7",
+      "name": "Wait 7 Days",
+      "type": "wait",
+      "config": { "duration": "7d" }
+    },
+    {
+      "id": "step_8",
+      "name": "Check Onboarding Progress",
+      "type": "condition",
+      "config": {
+        "rules": [
+          { "field": "kickoff_completed", "operator": "equals", "value": true }
+        ]
+      },
+      "onTrue": [
+        {
+          "id": "step_8a",
+          "name": "Send Next Steps",
+          "type": "action",
+          "action": "email.send",
+          "config": { "template": "onboarding_next_steps" }
+        }
+      ],
+      "onFalse": [
+        {
+          "id": "step_8b",
+          "name": "Send Reminder",
+          "type": "action",
+          "action": "notification.send",
+          "config": {
+            "to": "{{deal.assignedTo}}",
+            "message": "⚠️ {{contact.company}} hasn't completed kickoff yet"
+          }
+        }
+      ]
+    },
+    {
+      "id": "step_9",
+      "name": "Wait 30 Days",
+      "type": "wait",
+      "config": { "duration": "30d" }
+    },
+    {
+      "id": "step_10",
+      "name": "Send Satisfaction Survey",
+      "type": "action",
+      "action": "email.send",
+      "config": {
+        "template": "satisfaction_survey",
+        "personalizeWithAI": true
+      }
+    }
+  ],
+  "metadata": {
+    "author": "Venius B.V.",
+    "tags": ["onboarding", "customer-success", "automation"]
+  }
+}

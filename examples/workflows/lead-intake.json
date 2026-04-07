@@ -1,0 +1,172 @@
+{
+  "id": "workflow_lead_intake",
+  "name": "Lead Intake Automation",
+  "description": "Automatically capture, enrich, score, route, and follow up with new leads",
+  "version": "1.0.0",
+  "isActive": true,
+  "trigger": {
+    "type": "webhook",
+    "event": "form.submitted",
+    "sources": ["website_contact_form", "landing_page", "facebook_lead_ad"]
+  },
+  "steps": [
+    {
+      "id": "step_1",
+      "name": "Validate Lead Data",
+      "type": "condition",
+      "config": {
+        "rules": [
+          { "field": "email", "operator": "is_not_empty" },
+          { "field": "firstName", "operator": "is_not_empty" }
+        ],
+        "match": "all"
+      },
+      "onFalse": {
+        "action": "log_error",
+        "message": "Invalid lead data — missing required fields"
+      }
+    },
+    {
+      "id": "step_2",
+      "name": "Check for Duplicates",
+      "type": "action",
+      "action": "crm.check_duplicate",
+      "config": {
+        "matchField": "email",
+        "onDuplicate": "update_existing"
+      }
+    },
+    {
+      "id": "step_3",
+      "name": "Create Contact in CRM",
+      "type": "action",
+      "action": "crm.create_contact",
+      "config": {
+        "status": "lead",
+        "tags": ["new", "{{source}}"],
+        "customFields": {
+          "utm_source": "{{utmSource}}",
+          "utm_medium": "{{utmMedium}}",
+          "utm_campaign": "{{utmCampaign}}"
+        }
+      }
+    },
+    {
+      "id": "step_4",
+      "name": "AI Lead Scoring",
+      "type": "ai_action",
+      "action": "ai.score_lead",
+      "config": {
+        "model": "gpt-4o-mini",
+        "criteria": [
+          "company_size",
+          "industry_fit",
+          "job_title_seniority",
+          "message_intent",
+          "budget_signals"
+        ],
+        "outputField": "leadScore"
+      }
+    },
+    {
+      "id": "step_5",
+      "name": "Route Based on Score",
+      "type": "condition",
+      "config": {
+        "rules": [
+          { "field": "leadScore.grade", "operator": "in", "value": ["A", "B"] }
+        ]
+      },
+      "onTrue": [
+        {
+          "id": "step_5a",
+          "name": "Assign to Sales Rep",
+          "type": "action",
+          "action": "crm.assign_contact",
+          "config": {
+            "strategy": "round_robin",
+            "pool": "sales_team"
+          }
+        },
+        {
+          "id": "step_5b",
+          "name": "Create Deal",
+          "type": "action",
+          "action": "crm.create_deal",
+          "config": {
+            "stage": "qualified",
+            "title": "{{company}} — {{source}}"
+          }
+        },
+        {
+          "id": "step_5c",
+          "name": "Send Personal Welcome Email",
+          "type": "action",
+          "action": "email.send",
+          "config": {
+            "template": "hot_lead_intro",
+            "personalizeWithAI": true
+          }
+        },
+        {
+          "id": "step_5d",
+          "name": "Notify Sales Team",
+          "type": "action",
+          "action": "notification.send",
+          "config": {
+            "channels": ["slack", "email"],
+            "message": "🔥 Hot lead: {{firstName}} {{lastName}} from {{company}} (Score: {{leadScore.score}})"
+          }
+        }
+      ],
+      "onFalse": [
+        {
+          "id": "step_5e",
+          "name": "Add to Nurture Sequence",
+          "type": "action",
+          "action": "email.add_to_sequence",
+          "config": {
+            "sequenceId": "nurture_long_term"
+          }
+        },
+        {
+          "id": "step_5f",
+          "name": "Send Resource Email",
+          "type": "action",
+          "action": "email.send",
+          "config": {
+            "template": "welcome_resource",
+            "personalizeWithAI": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "step_6",
+      "name": "Log Activity",
+      "type": "action",
+      "action": "crm.log_activity",
+      "config": {
+        "type": "automation",
+        "title": "Lead intake workflow completed",
+        "details": {
+          "score": "{{leadScore.score}}",
+          "grade": "{{leadScore.grade}}",
+          "source": "{{source}}"
+        }
+      }
+    }
+  ],
+  "errorHandling": {
+    "onError": "log_and_continue",
+    "retryAttempts": 3,
+    "retryDelay": "5s",
+    "notifyOnFailure": true
+  },
+  "metadata": {
+    "author": "Venius B.V.",
+    "createdAt": "2024-11-01",
+    "updatedAt": "2024-12-01",
+    "tags": ["lead-management", "automation", "ai-scoring"]
+  }
+}

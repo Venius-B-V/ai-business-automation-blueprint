@@ -1,0 +1,122 @@
+{
+  "id": "workflow_invoice_generation",
+  "name": "Invoice Generation Pipeline",
+  "description": "Automatically generate and send invoices when a deal is won",
+  "version": "1.0.0",
+  "isActive": true,
+  "trigger": {
+    "type": "event",
+    "event": "deal.stage_changed",
+    "condition": {
+      "field": "newStage",
+      "operator": "equals",
+      "value": "won"
+    }
+  },
+  "steps": [
+    {
+      "id": "step_1",
+      "name": "Get Deal Details",
+      "type": "action",
+      "action": "crm.get_deal",
+      "config": {
+        "include": ["contact", "items", "notes"]
+      }
+    },
+    {
+      "id": "step_2",
+      "name": "Create or Get Stripe Customer",
+      "type": "action",
+      "action": "stripe.ensure_customer",
+      "config": {
+        "email": "{{contact.email}}",
+        "name": "{{contact.firstName}} {{contact.lastName}}",
+        "company": "{{contact.company}}"
+      }
+    },
+    {
+      "id": "step_3",
+      "name": "Generate Invoice",
+      "type": "action",
+      "action": "invoicing.create",
+      "config": {
+        "items": "{{deal.items}}",
+        "taxRate": 21,
+        "currency": "EUR",
+        "dueInDays": 30,
+        "notes": "Thank you for choosing {{companyName}}!"
+      }
+    },
+    {
+      "id": "step_4",
+      "name": "Send Invoice via Stripe",
+      "type": "action",
+      "action": "stripe.send_invoice",
+      "config": {
+        "invoiceId": "{{invoice.stripeInvoiceId}}",
+        "autoAdvance": true
+      }
+    },
+    {
+      "id": "step_5",
+      "name": "Send Confirmation Email",
+      "type": "action",
+      "action": "email.send",
+      "config": {
+        "template": "invoice_sent",
+        "to": "{{contact.email}}",
+        "variables": {
+          "invoiceNumber": "{{invoice.number}}",
+          "amount": "{{invoice.total}}",
+          "dueDate": "{{invoice.dueDate}}"
+        }
+      }
+    },
+    {
+      "id": "step_6",
+      "name": "Schedule Payment Reminders",
+      "type": "action",
+      "action": "scheduler.create_reminders",
+      "config": {
+        "schedules": [
+          { "trigger": "due_date_minus_3", "template": "payment_reminder_friendly" },
+          { "trigger": "due_date", "template": "payment_due_today" },
+          { "trigger": "due_date_plus_3", "template": "payment_overdue" },
+          { "trigger": "due_date_plus_7", "template": "payment_final_notice" }
+        ]
+      }
+    },
+    {
+      "id": "step_7",
+      "name": "Update Deal Status",
+      "type": "action",
+      "action": "crm.update_deal",
+      "config": {
+        "customFields": {
+          "invoiceId": "{{invoice.id}}",
+          "invoiceStatus": "sent"
+        }
+      }
+    },
+    {
+      "id": "step_8",
+      "name": "Notify Account Manager",
+      "type": "action",
+      "action": "notification.send",
+      "config": {
+        "to": "{{deal.assignedTo}}",
+        "channels": ["slack"],
+        "message": "💰 Invoice {{invoice.number}} sent to {{contact.company}} — €{{invoice.total}}"
+      }
+    }
+  ],
+  "errorHandling": {
+    "onError": "pause_and_notify",
+    "retryAttempts": 3,
+    "notifyOnFailure": true
+  },
+  "metadata": {
+    "author": "Venius B.V.",
+    "tags": ["invoicing", "stripe", "automation"]
+  }
+}

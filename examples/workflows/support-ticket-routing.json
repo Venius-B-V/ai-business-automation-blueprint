@@ -1,0 +1,124 @@
+{
+  "id": "workflow_support_ticket_routing",
+  "name": "AI Support Ticket Routing",
+  "description": "Classify and route support tickets using AI for faster resolution",
+  "version": "1.0.0",
+  "isActive": true,
+  "trigger": {
+    "type": "event",
+    "event": "message.received",
+    "sources": ["email", "whatsapp", "website_chat"]
+  },
+  "steps": [
+    {
+      "id": "step_1",
+      "name": "AI Message Classification",
+      "type": "ai_action",
+      "action": "ai.classify",
+      "config": {
+        "model": "gpt-4o-mini",
+        "categories": ["billing", "technical", "feature_request", "complaint", "general"],
+        "detectSentiment": true,
+        "detectUrgency": true,
+        "detectLanguage": true,
+        "outputFields": ["category", "sentiment", "urgency", "language", "summary"]
+      }
+    },
+    {
+      "id": "step_2",
+      "name": "Check Urgency",
+      "type": "condition",
+      "config": {
+        "rules": [
+          { "field": "urgency", "operator": "equals", "value": "critical" }
+        ]
+      },
+      "onTrue": [
+        {
+          "id": "step_2a",
+          "name": "Alert On-Call Team",
+          "type": "action",
+          "action": "notification.send",
+          "config": {
+            "channels": ["slack", "sms"],
+            "to": "on_call_team",
+            "message": "🚨 CRITICAL: {{summary}} — From: {{contact.email}}"
+          }
+        }
+      ]
+    },
+    {
+      "id": "step_3",
+      "name": "Route by Category",
+      "type": "condition",
+      "config": {
+        "field": "category",
+        "branches": {
+          "billing": {
+            "action": "ticket.assign",
+            "team": "finance",
+            "autoReply": "billing_acknowledgment"
+          },
+          "technical": {
+            "action": "ticket.assign",
+            "team": "engineering",
+            "autoReply": "technical_acknowledgment"
+          },
+          "feature_request": {
+            "action": "ticket.assign",
+            "team": "product",
+            "autoReply": "feature_request_thanks"
+          },
+          "complaint": {
+            "action": "ticket.assign",
+            "team": "customer_success",
+            "priority": "high",
+            "autoReply": "complaint_acknowledgment"
+          },
+          "general": {
+            "action": "ai.auto_respond",
+            "fallback": "ticket.assign",
+            "fallbackTeam": "support"
+          }
+        }
+      }
+    },
+    {
+      "id": "step_4",
+      "name": "Create Ticket",
+      "type": "action",
+      "action": "ticket.create",
+      "config": {
+        "title": "{{summary}}",
+        "category": "{{category}}",
+        "priority": "{{urgency}}",
+        "sentiment": "{{sentiment}}",
+        "source": "{{trigger.source}}"
+      }
+    },
+    {
+      "id": "step_5",
+      "name": "Log Activity",
+      "type": "action",
+      "action": "crm.log_activity",
+      "config": {
+        "type": "support_ticket",
+        "title": "Support: {{summary}}",
+        "details": {
+          "category": "{{category}}",
+          "priority": "{{urgency}}",
+          "sentiment": "{{sentiment}}"
+        }
+      }
+    }
+  ],
+  "errorHandling": {
+    "onError": "fallback_to_human",
+    "fallbackTeam": "support",
+    "notifyOnFailure": true
+  },
+  "metadata": {
+    "author": "Venius B.V.",
+    "tags": ["support", "ai-routing", "customer-service"]
+  }
+}

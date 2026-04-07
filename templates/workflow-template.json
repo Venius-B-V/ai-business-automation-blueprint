@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Workflow Template",
+  "description": "Template for creating custom automation workflows in the AI Business Automation Blueprint",
+  "type": "object",
+  "required": ["id", "name", "trigger", "steps"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Unique workflow identifier",
+      "pattern": "^workflow_[a-z_]+$",
+      "examples": ["workflow_my_custom_flow"]
+    },
+    "name": {
+      "type": "string",
+      "description": "Human-readable workflow name",
+      "examples": ["My Custom Workflow"]
+    },
+    "description": {
+      "type": "string",
+      "description": "What this workflow does"
+    },
+    "version": {
+      "type": "string",
+      "default": "1.0.0"
+    },
+    "isActive": {
+      "type": "boolean",
+      "default": true
+    },
+    "trigger": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["webhook", "event", "schedule", "manual"]
+        },
+        "event": {
+          "type": "string",
+          "description": "Event name (e.g., 'form.submitted', 'deal.won')"
+        },
+        "sources": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "type"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "type": {
+            "type": "string",
+            "enum": ["action", "condition", "wait", "ai_action"]
+          },
+          "action": { "type": "string" },
+          "config": { "type": "object" }
+        }
+      }
+    },
+    "errorHandling": {
+      "type": "object",
+      "properties": {
+        "onError": {
+          "type": "string",
+          "enum": ["stop", "log_and_continue", "pause_and_notify", "fallback_to_human"]
+        },
+        "retryAttempts": { "type": "integer", "default": 3 },
+        "notifyOnFailure": { "type": "boolean", "default": true }
+      }
+    },
+    "metadata": {
+      "type": "object",
+      "properties": {
+        "author": { "type": "string" },
+        "tags": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}
